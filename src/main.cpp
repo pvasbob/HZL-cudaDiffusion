@@ -66,7 +66,6 @@ int main(int argc,char** argv) {
         pgm.flush(); 
 
         if(!csv || !pgm) throw std::runtime_error("output write failed");
-
         std::cout<<std::setprecision(10)
         <<"backend="<<(gpu?"cuda":"cpu")
         <<" timestamp_s="<<duration
@@ -77,7 +76,6 @@ int main(int argc,char** argv) {
         <<(hzl::mass(g,conc)-initial)/initial
         <<" min="<<*std::min_element(conc.begin(),conc.end())
         <<'\n';
-        
     } catch(const std::exception& e) 
     { 
         std::cerr<<"error: "<<e.what()<<'\n'; return 1; 
