@@ -183,8 +183,8 @@ void Experiment::reset() {
             settings_.control.cuda_tiled?CudaKernel::tiled:CudaKernel::global,
             settings_.control.cuda_graphs,
             true);
-        cuda_workspace_=std::move(new_workspace);
     }
+    cuda_workspace_=std::move(new_workspace);
 #endif
     target=std::move(new_target); 
     process_=std::move(new_process); 

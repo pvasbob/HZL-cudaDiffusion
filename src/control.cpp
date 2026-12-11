@@ -20,7 +20,8 @@ double elapsed(Clock::time_point t) { return std::chrono::duration<double,std::m
 struct BudgetReached {};
 #ifdef HZL_OPENCV_OPTIM
 class Function final : public cv::MinProblemSolver::Function {
-    int dims_; std::function<double(const double*)> function_;
+    int dims_; 
+    std::function<double(const double*)> function_;
 public:
     Function(int dims,std::function<double(const double*)> f):dims_(dims),function_(std::move(f)) {}
     int getDims() const override { return dims_; }
@@ -40,8 +41,10 @@ std::vector<double> pattern(const Grid& g,Pattern preset) {
             }
         } else if(preset==Pattern::rosette) {
             // Five unequal deposits create a structured, reproducible initial field.
-            const double centers[5][4]={{0.25,0.27,0.90,0.045},{0.72,0.24,0.70,0.055},
-                                        {0.49,0.49,0.95,0.040},{0.24,0.73,0.65,0.060},
+            const double centers[5][4]={{0.25,0.27,0.90,0.045},
+                                        {0.72,0.24,0.70,0.055},
+                                        {0.49,0.49,0.95,0.040},
+                                        {0.24,0.73,0.65,0.060},
                                         {0.74,0.70,0.85,0.048}};
             for(const auto& center:centers) {
                 double a=(xx-center[0])/center[3],b=(yy-center[1])/center[3];
@@ -77,40 +80,65 @@ void ControlConfig::validate(const Grid& g,const Physics& p) const {
 }
 double mse(std::span<const double> a,std::span<const double> b) {
     require(!a.empty() && a.size()==b.size(),"MSE dimension mismatch"); double value=0;
-    for(std::size_t i=0;i<a.size();++i) { require(std::isfinite(a[i]) && std::isfinite(b[i]),"nonfinite MSE input"); double d=a[i]-b[i]; value+=d*d; }
+    for(std::size_t i=0;i<a.size();++i) 
+        { require(std::isfinite(a[i]) && std::isfinite(b[i]),"nonfinite MSE input"); double d=a[i]-b[i]; value+=d*d; }
     require(std::isfinite(value),"MSE overflow"); return value/a.size();
 }
 std::vector<double> expand_tiles(const Grid& g,int nx,int ny,std::span<const double> coefficients) {
-    g.validate(); require(nx>=1 && ny>=1 && nx<=g.width && ny<=g.height && nx*1LL*ny==static_cast<long long>(coefficients.size()),"invalid tile coefficients");
+    g.validate(); 
+    require(nx>=1 && ny>=1 && nx<=g.width && ny<=g.height && nx*1LL*ny==static_cast<long long>(coefficients.size()),"invalid tile coefficients");
     std::vector<double> temp(g.size());
-    for(double v:coefficients) require(std::isfinite(v),"nonfinite tile temperature");
-    for(int y=0;y<g.height;++y) for(int x=0;x<g.width;++x) temp[std::size_t(y)*g.width+x]=coefficients[(y*ny/g.height)*nx+x*nx/g.width];
+    for(double v:coefficients) 
+        require(std::isfinite(v),"nonfinite tile temperature");
+    for(int y=0;y<g.height;++y) 
+        for(int x=0;x<g.width;++x) 
+            temp[std::size_t(y)*g.width+x]=coefficients[(y*ny/g.height)*nx+x*nx/g.width];
+
     return temp;
 }
-Target reachable_target(const Grid& g,const Physics& p,std::span<const double> initial,double endpoint,unsigned seed,Backend backend,double lower,double upper) {
+Target reachable_target(const Grid& g,const Physics& p,std::span<const double> initial,double endpoint,unsigned seed,Backend backend,double lower,double upper) 
+{
     require(std::isfinite(endpoint) && endpoint>0,"target endpoint must be positive finite seconds");
     require(std::isfinite(lower) && std::isfinite(upper) && lower>=p.min_temp && upper<=p.max_temp && upper>lower,"invalid target temperature bounds");
     // Fixed documented integer generator: reproducible across standard libraries.
-    std::vector<double> coefficients(4); unsigned state=seed;
-    for(auto& t:coefficients) { state=1664525u*state+1013904223u; t=lower+(upper-lower)*(0.5+0.375*double(state%151u)/150); }
+    std::vector<double> coefficients(4); 
+    unsigned state=seed;
+    for(auto& t:coefficients) 
+        { 
+            state=1664525u*state+1013904223u; 
+            t=lower+(upper-lower)*(0.5+0.375*double(state%151u)/150); 
+        }
+
     auto temp=expand_tiles(g,2,2,coefficients);
     Snapshot start{g,0,std::vector<double>(initial.begin(),initial.end())};
     auto result=forecast(start,p,temp,endpoint,backend);
     return {g,endpoint,std::move(result.concentration)};
 }
-Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::span<const double> current,const ControlConfig& config,Backend backend,CudaForecaster* workspace) {
+
+Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::span<const double> current,const ControlConfig& config,Backend backend,CudaForecaster* workspace) 
+{
     require(!config.cuda_resident || backend==Backend::cuda,"GPU residency requires CUDA backend");
-    config.validate(s.grid,p); validate_concentration(s.grid,s.concentration); validate_concentration(target.grid,target.concentration);
+    config.validate(s.grid,p); 
+    validate_concentration(s.grid,s.concentration); 
+    validate_concentration(target.grid,target.concentration);
     require(s.grid.width==target.grid.width && s.grid.height==target.grid.height && s.grid.lx==target.grid.lx && s.grid.ly==target.grid.ly,"target domain mismatch");
     require(std::isfinite(target.endpoint) && target.endpoint>s.timestamp,"target endpoint must follow snapshot");
     plan(s.grid,p,current,0);
     for(double t:current) require(t>=config.lower && t<=config.upper,"applied control outside optimizer bounds");
-    auto start=Clock::now(); Decision best; best.objective=std::numeric_limits<double>::infinity();
-    const int dims=config.tiles_x*config.tiles_y; std::vector<double> coefficients(dims),counts(dims);
-    for(int y=0;y<s.grid.height;++y) for(int x=0;x<s.grid.width;++x) {
-        int tile=(y*config.tiles_y/s.grid.height)*config.tiles_x+x*config.tiles_x/s.grid.width;
-        coefficients[tile]+=current[std::size_t(y)*s.grid.width+x]; counts[tile]+=1;
-    }
+    auto start=Clock::now(); 
+    Decision best; 
+    best.objective=std::numeric_limits<double>::infinity();
+    const int dims=config.tiles_x*config.tiles_y; 
+    std::vector<double> coefficients(dims),counts(dims);
+    
+    for(int y=0;y<s.grid.height;++y) 
+        for(int x=0;x<s.grid.width;++x) 
+        {
+            int tile=(y*config.tiles_y/s.grid.height)*config.tiles_x+x*config.tiles_x/s.grid.width;
+            coefficients[tile]+=current[std::size_t(y)*s.grid.width+x]; 
+            counts[tile]+=1;
+        }
+        
     for(int i=0;i<dims;++i) coefficients[i]/=counts[i];
 #ifdef HZL_HAS_CUDA
     std::unique_ptr<CudaForecaster> owned_gpu;
@@ -119,8 +147,13 @@ Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::s
     if(gpu && (backend!=Backend::cuda || !config.cuda_resident || !gpu->optimized()))
         throw std::invalid_argument("incompatible GPU control workspace");
     if(backend==Backend::cuda) {
-        if(gpu) { initial_stats=gpu->stats(); gpu->update(s,target.concentration); }
-        else {
+        if(gpu) 
+        { 
+            initial_stats=gpu->stats(); 
+            gpu->update(s,target.concentration); 
+        }
+        else 
+        {
             owned_gpu=std::make_unique<CudaForecaster>(s,target.concentration,config.cuda_tiled?CudaKernel::tiled:CudaKernel::global,config.cuda_graphs,config.cuda_resident);
             gpu=owned_gpu.get();
         }
@@ -131,7 +164,8 @@ Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::s
 #endif
     auto evaluate=[&](const std::vector<double>& temp,std::span<const double> tiles={},int nx=1,int ny=1) {
         if(best.evaluations>=config.evaluations) throw BudgetReached{};
-        auto t=Clock::now(); Forecast predicted{s.timestamp,target.endpoint,{}}; double target_error=0;
+        auto t=Clock::now(); Forecast predicted{s.timestamp,target.endpoint,{}}; 
+        double target_error=0;
 #ifdef HZL_HAS_CUDA
         if(gpu) {
             target_error=config.cuda_resident && !tiles.empty() ?
@@ -145,7 +179,9 @@ Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::s
         }
         best.forecast_ms+=elapsed(t); ++best.evaluations;
 #ifndef HZL_HAS_CUDA
-        (void)tiles; (void)nx; (void)ny;
+        (void)tiles; 
+        (void)nx; 
+        (void)ny;
 #endif
         double change=0,heat=0,spatial=0;
         const double range=config.upper-config.lower;
@@ -154,48 +190,70 @@ Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::s
                 if(config.change_penalty!=0) change+=std::pow((temp[i]-current[i])/range,2);
                 if(config.heating_penalty!=0) heat+=std::pow((temp[i]-config.lower)/range,2);
             }
-        if(config.spatial_penalty!=0) for(int y=0;y<s.grid.height;++y) for(int x=0;x<s.grid.width;++x) {
-            auto i=std::size_t(y)*s.grid.width+x;
-            if(x+1<s.grid.width) spatial+=std::pow((temp[i+1]-temp[i])/range,2);
-            if(y+1<s.grid.height) spatial+=std::pow((temp[i+s.grid.width]-temp[i])/range,2);
-        }
+        if(config.spatial_penalty!=0) 
+            for(int y=0;y<s.grid.height;++y) 
+                for(int x=0;x<s.grid.width;++x) 
+                {
+                    auto i=std::size_t(y)*s.grid.width+x;
+                    if(x+1<s.grid.width) spatial+=std::pow((temp[i+1]-temp[i])/range,2);
+                    if(y+1<s.grid.height) spatial+=std::pow((temp[i+s.grid.width]-temp[i])/range,2);
+                }
+
         double loss=target_error+config.change_penalty*(change/temp.size())+config.heating_penalty*(heat/temp.size())+config.spatial_penalty*(spatial/temp.size());
         require(std::isfinite(loss),"objective overflow");
         if(loss<best.objective) {
 #ifdef HZL_HAS_CUDA
-            if(gpu) {
+            if(gpu) 
+            {
                 if(config.cuda_resident) gpu->retain();
                 else predicted.concentration=gpu->download();
             }
 #endif
-            best.objective=loss; best.target_mse=target_error; best.temp=temp; best.prediction=std::move(predicted); }
+            best.objective=loss; 
+            best.target_mse=target_error; 
+            best.temp=temp; 
+            best.prediction=std::move(predicted); }
+
         return loss;
     };
+    
     try {
         best.initial_objective=evaluate(std::vector<double>(current.begin(),current.end()));
         // Broad uniform seeds are available to both strategies; no generating control is supplied.
-        for(double fraction:{0.,0.25,0.5,0.75,1.}) {
+        for(double fraction:{0.,0.25,0.5,0.75,1.}) 
+        {
             double uniform=config.lower+fraction*(config.upper-config.lower);
             evaluate(std::vector<double>(s.grid.size(),uniform),std::span<const double>(&uniform,1));
         }
         if(config.simplex) {
 #ifdef HZL_OPENCV_OPTIM
-            std::vector<double> latent(dims); std::vector<double> averages(dims,0);
-            for(int y=0;y<s.grid.height;++y) for(int x=0;x<s.grid.width;++x) {
-                int tile=(y*config.tiles_y/s.grid.height)*config.tiles_x+x*config.tiles_x/s.grid.width;
-                averages[tile]+=best.temp[std::size_t(y)*s.grid.width+x];
-            }
+            std::vector<double> latent(dims); 
+            std::vector<double> averages(dims,0);
+            for(int y=0;y<s.grid.height;++y) 
+                for(int x=0;x<s.grid.width;++x) 
+                {
+                    int tile=(y*config.tiles_y/s.grid.height)*config.tiles_x+x*config.tiles_x/s.grid.width;
+                    averages[tile]+=best.temp[std::size_t(y)*s.grid.width+x];
+                }
             for(int i=0;i<dims;++i) latent[i]=std::atanh(std::clamp(2*(averages[i]/counts[i]-config.lower)/(config.upper-config.lower)-1,-0.98,0.98));
-            auto fn=cv::makePtr<Function>(dims,[&](const double* x) {
+            auto fn=cv::makePtr<Function>(dims,[&](const double* x) 
+            {
                 std::vector<double> t(dims);
-                for(int i=0;i<dims;++i) { require(std::isfinite(x[i]),"optimizer produced nonfinite coefficient"); t[i]=config.lower+(config.upper-config.lower)*(0.5+0.5*std::tanh(x[i])); }
+                for(int i=0;i<dims;++i) 
+                    { 
+                        require(std::isfinite(x[i]),"optimizer produced nonfinite coefficient"); 
+                        t[i]=config.lower+(config.upper-config.lower)*(0.5+0.5*std::tanh(x[i])); 
+                    }
                 return evaluate(expand_tiles(s.grid,config.tiles_x,config.tiles_y,t),t,config.tiles_x,config.tiles_y);
             });
             cv::Mat point(1,dims,CV_64F,latent.data()),step(1,dims,CV_64F,cv::Scalar(0.5));
             auto solver=cv::DownhillSolver::create(fn,step,{cv::TermCriteria::MAX_ITER|cv::TermCriteria::EPS,config.evaluations,config.tolerance});
-            solver->minimize(point); best.stopping_reason="simplex_tolerance_or_internal_limit";
+            solver->minimize(point); 
+            best.stopping_reason="simplex_tolerance_or_internal_limit";
 #endif
-        } else {
+        } 
+        else 
+        {
             // Problem-specific finite controls: one tile perturbation per candidate.
             for(int round=0;round<4;++round) {
                 auto center=best.temp;
@@ -203,7 +261,8 @@ Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::s
                     auto temp=center;
                     for(int y=0;y<s.grid.height;++y) for(int x=0;x<s.grid.width;++x)
                         if((y*config.tiles_y/s.grid.height)*config.tiles_x+x*config.tiles_x/s.grid.width==tile) {
-                            auto i=std::size_t(y)*s.grid.width+x; temp[i]=std::clamp(temp[i]+std::ldexp(delta,-round),config.lower,config.upper);
+                            auto i=std::size_t(y)*s.grid.width+x; 
+                            temp[i]=std::clamp(temp[i]+std::ldexp(delta,-round),config.lower,config.upper);
                         }
                     evaluate(temp);
                 }
@@ -223,6 +282,7 @@ Decision optimize(const Snapshot& s,const Physics& p,const Target& target,std::s
         best.graph_rebuilds=stats.graph_rebuilds-initial_stats.graph_rebuilds;
     }
 #endif
-    best.optimization_ms=elapsed(start); return best;
+    best.optimization_ms=elapsed(start); 
+    return best;
 }
 }

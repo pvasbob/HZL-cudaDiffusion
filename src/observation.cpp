@@ -26,18 +26,31 @@ void Image::validate() const {
     require(stride<=std::numeric_limits<std::size_t>::max()/std::size_t(height),"image size overflow");
     require(pixels.size()>=stride*height,"truncated image storage");
     require(std::isfinite(timestamp) && timestamp>=0,"invalid image timestamp");
-    for(int y=0;y<height;++y) for(int x=0;x<width;++x) {
-        double value=pixels[y*stride+x];
-        require(std::isfinite(value) && value>=0.1,"invalid measurement intensity");
-    }
+    for(int y=0;y<height;++y) 
+        for(int x=0;x<width;++x) 
+        {
+            double value=pixels[y*stride+x];
+            require(std::isfinite(value) && value>=0.1,"invalid measurement intensity");
+        }
 }
-void Filter::validate() const {
+void Filter::validate() const 
+{
     require(radius>=0 && radius<=8 && std::isfinite(sigma) && sigma>0,"filter requires radius 0..8 and positive finite sigma");
 }
-std::vector<double> gaussian_weights(Filter f) {
-    f.validate(); std::vector<double> w(2*f.radius+1); double sum=0;
-    for(int i=-f.radius;i<=f.radius;++i) { double z=i/f.sigma; w[i+f.radius]=std::exp(-0.5*z*z); sum+=w[i+f.radius]; }
-    for(double& v:w) v/=sum;
+std::vector<double> gaussian_weights(Filter f) 
+{
+    f.validate(); 
+    std::vector<double> w(2*f.radius+1); 
+    double sum=0;
+    for(int i=-f.radius;i<=f.radius;++i) 
+    {   
+        double z=i/f.sigma; 
+        w[i+f.radius]=std::exp(-0.5*z*z); 
+        sum+=w[i+f.radius]; 
+    }
+
+    for(double& v:w) 
+        v/=sum;
     return w;
 }
 Image render(const Grid& g,std::span<const double> conc,double timestamp,std::size_t padding) {
@@ -97,7 +110,9 @@ Process::Process(Grid g,Physics p,std::vector<double> conc,std::vector<double> t
 void Process::apply_temperature(std::span<const double> temp) { plan(grid_,physics_,temp,0); temp_.assign(temp.begin(),temp.end()); }
 void Process::advance(double seconds) {
     require(std::isfinite(seconds) && seconds>0 && std::isfinite(timestamp_+seconds) && timestamp_+seconds>timestamp_,"process interval must advance finite time");
-    auto next=solve(grid_,physics_,conc_,temp_,seconds,backend_); conc_.swap(next); timestamp_+=seconds;
+    auto next=solve(grid_,physics_,conc_,temp_,seconds,backend_); 
+    conc_.swap(next); 
+    timestamp_+=seconds;
 }
 Image Process::observe(std::size_t padding) const { return render(grid_,conc_,timestamp_,padding); }
 }
