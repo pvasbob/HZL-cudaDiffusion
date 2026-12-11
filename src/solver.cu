@@ -56,7 +56,6 @@ std::vector<double> advance_cuda(const Grid& g,const Physics& p,std::span<const 
         check(cudaGetLastError()); 
         std::swap(a.p,b.p);
     }
-    
     check(cudaEventRecord(stop.e,stream.s));
     std::vector<double> out(g.size());
     check(cudaMemcpyAsync(out.data(),a.p,bytes,cudaMemcpyDeviceToHost,stream.s));

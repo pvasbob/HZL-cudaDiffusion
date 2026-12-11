@@ -25,19 +25,29 @@ __global__ void decode_filter(const double* image,double* out,int w,int h,const 
     out[y*w+x]=sum;
 }
 }
-std::vector<double> reconstruct_cuda(const Image& image,Filter f) {
-    image.validate(); f.validate();
+std::vector<double> reconstruct_cuda(const Image& image,Filter f) 
+{
+    image.validate(); 
+    f.validate();
     if(!cuda_available()) throw std::runtime_error("CUDA device unavailable; no CPU fallback performed");
-    auto weights=gaussian_weights(f); std::size_t n=std::size_t(image.width)*image.height;
-    Buffer input(n),output(n),kernel(weights.size()); Stream stream;
+    auto weights=gaussian_weights(f); 
+    std::size_t n=std::size_t(image.width)*image.height;
+    Buffer input(n);
+    Buffer output(n);
+    Buffer kernel(weights.size()); 
+    Stream stream;
     check(cudaMemcpy2DAsync(input.p,image.width*sizeof(double),image.pixels.data(),image.stride_bytes,
           image.width*sizeof(double),image.height,cudaMemcpyHostToDevice,stream.s));
     check(cudaMemcpyAsync(kernel.p,weights.data(),weights.size()*sizeof(double),cudaMemcpyHostToDevice,stream.s));
-    dim3 block(32,8),grid((image.width+31)/32,(image.height+7)/8);
+    dim3 block(32,8);
+    dim3 grid((image.width+31)/32,(image.height+7)/8);
     std::size_t shared=(32+2*f.radius)*(8+2*f.radius)*sizeof(double);
     decode_filter<<<grid,block,shared,stream.s>>>(input.p,output.p,image.width,image.height,kernel.p,f.radius);
-    check(cudaGetLastError()); std::vector<double> out(n);
+    check(cudaGetLastError()); 
+    std::vector<double> out(n);
     check(cudaMemcpyAsync(out.data(),output.p,n*sizeof(double),cudaMemcpyDeviceToHost,stream.s));
-    check(cudaStreamSynchronize(stream.s)); return out;
+    check(cudaStreamSynchronize(stream.s)); 
+    
+    return out;
 }
 }
