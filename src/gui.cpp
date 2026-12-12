@@ -325,8 +325,10 @@ void interaction_smoke(UI& ui)
     auto output=std::filesystem::path(ui.settings.output);
     for(const auto& name:{"cycles.csv","fields.csv","metadata.txt","dashboard.png"})
         check(std::filesystem::file_size(output/name)>0,"save output missing");
-    std::cout<<"PASS: shared GUI key/mouse actions, chronological steps, preview isolation, editing guards, manual control, 
-                    presets, filtering, reset, endpoint and save. Desktop event delivery is not exercised."<<std::endl;
+    std::cout << "PASS: shared GUI key/mouse actions, chronological steps, preview isolation, "
+                 "editing guards, manual control, presets, filtering, reset, endpoint and save. "
+                 "Desktop event delivery is not exercised."
+              << std::endl;
 }
 }
 
@@ -336,7 +338,8 @@ int main(int argc,char** argv)
     {
         bool render_only=false;
         bool smoke=false;
-        bool interactions=false; std::vector<char*> args{argv[0]};
+        bool interactions=false; 
+        std::vector<char*> args{argv[0]};
     
         for(int i=1;i<argc;++i) 
         {
