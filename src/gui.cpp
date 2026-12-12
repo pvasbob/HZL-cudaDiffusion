@@ -71,7 +71,7 @@ struct UI {
 
     explicit UI(hzl::Settings s):settings(std::move(s)),experiment(std::make_unique<hzl::Experiment>(settings)) 
     { 
-        brush=std::clamp(brush,settings.control.lower,settings.control.upper); 
+        brush=std::clamp(brush, settings.control.lower, settings.control.upper); 
     }
 
     void rebuild() 
@@ -162,7 +162,9 @@ struct UI {
         }
         text(canvas,status,16,y+115,0.43,{160,220,180});
         text(canvas,"Rendering (previous frame): "+format(render_ms)+"ms | display scales fixed; values may exceed scales | stepped simulation",16,y+138,0.4);
-        render_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count(); return canvas;
+        render_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count(); 
+        
+        return canvas;
     }
 
     void step() 
@@ -354,8 +356,10 @@ int main(int argc,char** argv)
         }
     
         std::cout<<"[HZL] Initializing simulation and forecast..."<<std::endl;
+
         UI ui(hzl::parse_settings(static_cast<int>(args.size()),args.data())); 
         ui.experiment->preview();
+
         if(interactions) 
         { 
             interaction_smoke(ui); 
@@ -379,11 +383,13 @@ int main(int argc,char** argv)
         
             std::sort(times.begin(),times.end());
             std::ofstream report(ui.settings.output+"/render.csv");
-        
-            report<<"samples,mean_ms,median_ms,p95_ms,max_ms\n20,"
-                  <<std::accumulate(times.begin(),times.end(),0.)/20<<','<<(times[9]+times[10])/2<<','<<times[18]<<','<<times[19]<<'\n';
+            report<<"samples, mean_ms, median_ms, p95_ms, max_ms\n20,"
+                  <<std::accumulate(times.begin(),times.end(),0.)/20<<','
+                  <<(times[9]+times[10])/2<<','
+                  <<times[18]<<','
+                  <<times[19]
+                  <<'\n';
             report.flush(); 
-        
             if(!report) throw std::runtime_error("render report write failed");
             ui.experiment->save(); 
         
@@ -393,9 +399,9 @@ int main(int argc,char** argv)
         std::cout<<"[HZL] Opening desktop window..."<<std::endl;
     
         Window desktop_window; 
-        cv::setMouseCallback(window,UI::mouse,&ui);
-        int frames=0;
-        
+        cv::setMouseCallback(window, UI::mouse, &ui);
+
+        int frames=0;        
         while(true) 
         {
             try 
@@ -407,8 +413,9 @@ int main(int argc,char** argv)
                 ui.status=e.what(); 
             }
         
-            cv::imshow(window,ui.draw()); 
+            cv::imshow(window, ui.draw());  
             int key=cv::waitKey(20)&0xff;
+            // int key= -1;
         
             if(frames==0) std::cout<<"[HZL] Dashboard ready (paused). Space: run/pause; N: step; Q/Esc: quit."<<std::endl;
             if(key=='q' || key==27) 

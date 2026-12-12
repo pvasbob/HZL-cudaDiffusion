@@ -3,11 +3,13 @@
 #include <memory>
 namespace hzl {
 struct Settings {
-    Grid grid{65,49,0.001,0.001}; Physics physics; ControlConfig control;
+    Grid grid{65,49,0.001,0.001}; 
+    Physics physics; 
+    ControlConfig control;
     Backend backend=Backend::cpu;
-    Pattern preset=Pattern::gaussian;
+    Pattern preset=Pattern::deposits;
     Filter filter;
-    double endpoint=10, interval=1, horizon=5, initial_temp=800;
+    double endpoint=30, interval=1, horizon=5, initial_temp=800;
     unsigned seed=42;
     std::string output="run", temperature="uniform";
     bool paced=false;
@@ -24,7 +26,8 @@ struct Cycle {
 class Experiment {
     Settings settings_;
     std::vector<double> initial_;
-    std::unique_ptr<Process> process_,baseline_;
+    std::unique_ptr<Process> process_;
+    std::unique_ptr<Process> baseline_;
 #ifdef HZL_HAS_CUDA
     std::unique_ptr<CudaForecaster> cuda_workspace_;
 #endif

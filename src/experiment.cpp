@@ -42,7 +42,7 @@ int integer(const std::string& s) {
     return static_cast<int>(v); 
 }
 
-void set(Settings& s,const std::string& key,const std::string& value,bool& resident_explicit) 
+void set(Settings& s,const std::string& key,const std::string& value, bool& resident_explicit) 
 {
     if(key=="width")        s.grid.width=integer(value);
     else if(key=="height")  s.grid.height=integer(value);
@@ -73,7 +73,8 @@ void set(Settings& s,const std::string& key,const std::string& value,bool& resid
     else if(key=="cuda-graphs") { require(value=="0" || value=="1","cuda-graphs must be 0 or 1"); s.control.cuda_graphs=value=="1"; }
     else if(key=="method") { require(value=="simplex" || value=="finite","method must be simplex or finite"); s.control.simplex=value=="simplex"; }
     else if(key=="backend") { require(value=="cpu" || value=="cuda","backend must be cpu or cuda"); s.backend=value=="cuda"?Backend::cuda:Backend::cpu; }
-    else if(key=="pattern") {
+    else if(key=="pattern") 
+    {
         if(value=="gaussian")       s.preset=Pattern::gaussian; 
         else if(value=="deposits")  s.preset=Pattern::deposits;
         else if(value=="line")      s.preset=Pattern::line; 
@@ -96,7 +97,7 @@ void Settings::validate() const
 {
     grid.validate(); 
     physics.validate(); 
-    control.validate(grid,physics); 
+    control.validate(grid, physics); 
     filter.validate();
 
     require(!control.cuda_resident || backend==Backend::cuda,"cuda-resident requires the CUDA backend");
@@ -110,21 +111,25 @@ void Settings::validate() const
 #endif
 }
 
-Settings parse_settings(int argc,char** argv) {
+Settings parse_settings(int argc, char** argv) {
     Settings s; 
     bool resident_explicit=false;
 #ifndef HZL_OPENCV_OPTIM
     s.control.simplex=false;
 #endif
-    for(int i=1;i<argc;++i) {
+    for(int i=1; i<argc; ++i) {
 
         std::string arg=argv[i];
+
         if(arg=="--paced") { 
             s.paced=true; 
             continue; 
         }
+
         require(arg.starts_with("--") && i+1<argc,"expected --setting value (see README)");
+
         auto value=std::string(argv[++i]);
+
         if(arg=="--config") {
             std::ifstream file(value); 
             require(bool(file),"cannot open configuration"); 
@@ -147,17 +152,20 @@ Settings parse_settings(int argc,char** argv) {
 
 Experiment::Experiment(Settings settings)
     :settings_(std::move(settings)),initial_(pattern(settings_.grid, settings_.preset)) 
-{ settings_.validate(); reset(); }
+{ 
+    settings_.validate(); 
+    reset(); 
+}
 
 Experiment::~Experiment()=default;
 
 void Experiment::reset() {
     auto initialization_start=Clock::now();
     const auto& grid=settings_.grid;
-    std::vector<double> new_temp(grid.size(),settings_.initial_temp);
+    std::vector<double> new_temp(grid.size(), settings_.initial_temp);
 
-    for(int y=0;y<grid.height;++y) 
-        for(int x=0;x<grid.width;++x) 
+    for(int y=0; y<grid.height; ++y) 
+        for(int x=0; x<grid.width; ++x) 
         {
             double xx=(x+0.5)/grid.width, yy=(y+0.5)/grid.height;
             if(settings_.temperature=="gradient") new_temp[std::size_t(y)*grid.width+x]=settings_.control.lower+(settings_.control.upper-settings_.control.lower)*xx;
@@ -167,7 +175,7 @@ void Experiment::reset() {
         }
     // Construct a replacement completely before committing: failed reset leaves
     // the current process, target, snapshots and timeline available for inspection.
-    auto new_target=reachable_target(grid,settings_.physics,initial_,settings_.endpoint,settings_.seed,settings_.backend,settings_.control.lower,settings_.control.upper);
+    auto new_target=reachable_target(grid, settings_.physics, initial_, settings_.endpoint, settings_.seed, settings_.backend, settings_.control.lower, settings_.control.upper);
     auto new_process=std::make_unique<Process>(grid,settings_.physics,initial_,new_temp,settings_.backend);
     auto new_baseline=std::make_unique<Process>(grid,settings_.physics,initial_,std::vector<double>(grid.size(),settings_.initial_temp),settings_.backend);
     auto new_image=new_process->observe(7);
