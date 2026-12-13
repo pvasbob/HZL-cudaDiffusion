@@ -175,12 +175,13 @@ void Experiment::reset() {
         }
     // Construct a replacement completely before committing: failed reset leaves
     // the current process, target, snapshots and timeline available for inspection.
-    auto new_target=reachable_target(grid, settings_.physics, initial_, settings_.endpoint, settings_.seed, settings_.backend, settings_.control.lower,settings_.control.upper);
+    Target new_target=reachable_target(grid, settings_.physics, initial_, settings_.endpoint, settings_.seed, settings_.backend, settings_.control.lower,settings_.control.upper);
     auto new_process=std::make_unique<Process>(grid,settings_.physics,initial_,new_temp,settings_.backend);
     auto new_baseline=std::make_unique<Process>(grid,settings_.physics,initial_,std::vector<double>(grid.size(),settings_.initial_temp),settings_.backend);
-    auto new_image=new_process->observe(7);
-    auto new_snapshot=reconstruct(grid,new_image,settings_.filter,settings_.backend);
+    Image new_image=new_process->observe(7);
+    Snapshot new_snapshot=reconstruct(grid,new_image,settings_.filter,settings_.backend);
     double new_mass=mass(grid,initial_);
+
 #ifdef HZL_HAS_CUDA
     std::unique_ptr<CudaForecaster> new_workspace;
     if(settings_.control.cuda_resident) 
@@ -188,7 +189,7 @@ void Experiment::reset() {
         new_workspace=std::make_unique<CudaForecaster>(
             new_snapshot,
             new_target.concentration,
-            settings_.control.cuda_tiled?CudaKernel::tiled:CudaKernel::global,
+            settings_.control.cuda_tiled? CudaKernel::tiled : CudaKernel::global,
             settings_.control.cuda_graphs,
             true);
     }
@@ -210,48 +211,55 @@ void Experiment::reset() {
 void Experiment::replace_initial(std::vector<double> initial) 
 {
     validate_concentration(settings_.grid, initial);
-    auto previous=std::move(initial_); 
+    std::vector<double> previous = std::move(initial_); 
     initial_=std::move(initial);
-    try { reset(); } 
+    try { 
+        reset(); 
+    } 
     catch(...) 
     { 
         initial_=std::move(previous); 
         throw; 
     }
 }
+
 void Experiment::replace_target(std::vector<double> conc) { 
-    validate_concentration(settings_.grid,conc); 
-    target.concentration=std::move(conc); 
+    validate_concentration(settings_.grid, conc); 
+    target.concentration = std::move(conc); 
 }
+
 void Experiment::refresh() 
 {
-    auto next_image=process_->observe(7);
-    auto next_snapshot=reconstruct(settings_.grid,next_image,settings_.filter,settings_.backend);
-    image=std::move(next_image); 
+    Image next_image=process_->observe(7);
+    Snapshot next_snapshot=reconstruct(settings_.grid,next_image,settings_.filter,settings_.backend);
+    image = std::move(next_image); 
     snapshot=std::move(next_snapshot);
 }
+
 void Experiment::preview() 
 { 
     refresh(); 
-    prediction=forecast(snapshot,settings_.physics,temp,settings_.horizon,settings_.backend); 
+    prediction = forecast(snapshot, settings_.physics, temp, settings_.horizon, settings_.backend); 
 }
+
 bool Experiment::finished() const 
 { 
     return time()>=settings_.endpoint; 
 }
+
 Cycle Experiment::step(bool automatic) {
     require(!finished(),"experiment endpoint reached; reset or start a new experiment");
-    auto start=Clock::now(); 
+    Clock::time_point start=Clock::now(); 
     Cycle c; 
-    c.timestamp=time();
-    auto stage=Clock::now(); 
+    c.timestamp = time();
+    Clock::time_point stage = Clock::now(); 
     image=process_->observe(7); 
-    c.image_ms=elapsed(stage);
-    stage=Clock::now(); 
-    snapshot=reconstruct(settings_.grid,image,settings_.filter,settings_.backend); 
-    c.reconstruction_ms=elapsed(stage);
+    c.image_ms = elapsed(stage);
+    stage = Clock::now(); 
+    snapshot =reconstruct (settings_.grid,image,settings_.filter,settings_.backend); 
+    c.reconstruction_ms = elapsed(stage);
     if(automatic) {
-        decision=optimize(snapshot,settings_.physics,target,temp,settings_.control,settings_.backend
+        decision = optimize(snapshot, settings_.physics, target, temp, settings_.control, settings_.backend
 #ifdef HZL_HAS_CUDA
                           ,cuda_workspace_.get()
 #endif
@@ -276,8 +284,8 @@ Cycle Experiment::step(bool automatic) {
         c.status="manual";
     }
 
-    c.predicted_endpoint_mse=mse(prediction.concentration,target.concentration);
-    c.reconstruction_rmse=std::sqrt(mse(snapshot.concentration,process_->concentration_for_validation()));
+    c.predicted_endpoint_mse = mse(prediction.concentration,target.concentration);
+    c.reconstruction_rmse = std::sqrt(mse(snapshot.concentration, process_->concentration_for_validation()));
     stage=Clock::now(); 
     process_->apply_temperature(temp); 
     c.command_ms=elapsed(stage);
@@ -319,15 +327,33 @@ void Experiment::save() const {
         throw std::runtime_error("cannot open experiment outputs");
 
     log<<std::setprecision(17)<<"observation_s,next_observation_s,reconstruction_rmse,target_mse,baseline_mse,mass_relative_error,image_ms,reconstruction_ms,forecast_total_ms,optimization_total_ms,command_ms,advance_ms,cycle_ms,evaluations,deadline_miss,status,predicted_endpoint_mse,solver_steps,solver_dt_s,control_upload_bytes,forecast_download_bytes,forecast_device_allocations,snapshot_upload_bytes,target_upload_bytes,graph_rebuilds\n";
-    for(const auto& c:cycles) log<<c.timestamp<<','<<c.next_timestamp<<','<<c.reconstruction_rmse<<','<<c.target_mse<<','<<c.baseline_mse<<','<<c.mass_error<<','<<c.image_ms<<','<<c.reconstruction_ms<<','<<c.forecast_ms<<','<<c.optimization_ms<<','<<c.command_ms<<','<<c.advance_ms<<','<<c.cycle_ms<<','<<c.evaluations<<','<<c.deadline_miss<<','<<c.status<<','<<c.predicted_endpoint_mse<<','<<c.solver_steps<<','<<c.solver_dt<<','<<c.control_upload_bytes<<','<<c.forecast_download_bytes<<','<<c.device_allocations<<','<<c.snapshot_upload_bytes<<','<<c.target_upload_bytes<<','<<c.graph_rebuilds<<'\n';
-    fields<<std::setprecision(17)<<"# timestamp_s="<<time()<<", endpoint_s="<<target.endpoint<<", forecast_start_s="<<prediction.start_time<<", forecast_endpoint_s="<<prediction.endpoint_time<<"\nx,y,underlying,reconstructed,temp_K,target,forecast,baseline\n";
-    auto current=process_->concentration_for_validation(),base=baseline_->concentration_for_validation();
-    for(int y=0;y<settings_.grid.height;++y) for(int x=0;x<settings_.grid.width;++x) {
-        auto i=std::size_t(y)*settings_.grid.width+x;
-        fields<<x<<','<<y<<','<<current[i]<<','<<snapshot.concentration[i]<<','<<temp[i]<<','<<target.concentration[i]<<',';
-        if(prediction.concentration.size()==current.size()) fields<<prediction.concentration[i];
-        fields<<','<<base[i]<<'\n';
-    }
+
+    for(const auto& c:cycles) 
+        log<<c.timestamp<<','<<c.next_timestamp<<','<<c.reconstruction_rmse<<','<<c.target_mse<<','
+           <<c.baseline_mse<<','<<c.mass_error<<','<<c.image_ms<<','<<c.reconstruction_ms<<','
+           <<c.forecast_ms<<','<<c.optimization_ms<<','<<c.command_ms<<','<<c.advance_ms<<','<<c.cycle_ms
+           <<','<<c.evaluations<<','<<c.deadline_miss<<','<<c.status<<','<<c.predicted_endpoint_mse
+           <<','<<c.solver_steps<<','<<c.solver_dt<<','<<c.control_upload_bytes<<','<<c.forecast_download_bytes
+           <<','<<c.device_allocations<<','<<c.snapshot_upload_bytes<<','<<c.target_upload_bytes<<','<<c.graph_rebuilds<<'\n';
+           
+    fields<<std::setprecision(17)
+          <<"# timestamp_s="<<time()
+          <<", endpoint_s="<<target.endpoint
+          <<", forecast_start_s="<<prediction.start_time
+          <<", forecast_endpoint_s="<<prediction.endpoint_time
+          <<"\nx,y,underlying,reconstructed,temp_K,target,forecast,baseline\n";
+
+    std::span<const double> current=process_->concentration_for_validation();
+    std::span<const double> base=baseline_->concentration_for_validation();
+
+    for(int y=0;y<settings_.grid.height;++y) 
+        for(int x=0;x<settings_.grid.width;++x) 
+        {
+            auto i=std::size_t(y)*settings_.grid.width+x;
+            fields<<x<<','<<y<<','<<current[i]<<','<<snapshot.concentration[i]<<','<<temp[i]<<','<<target.concentration[i]<<',';
+            if(prediction.concentration.size()==current.size()) fields<<prediction.concentration[i];
+            fields<<','<<base[i]<<'\n';
+        }
     meta<<std::setprecision(17)
         <<"backend="<<(settings_.backend==Backend::cpu?"cpu":"cuda")
         <<"\ncompiler="<<__VERSION__<<"\ncplusplus="<<__cplusplus
@@ -369,25 +395,30 @@ void Experiment::save() const {
             { meta<<"cpu="<<cpu_line<<'\n'; break; }
 
     double desired=mass(settings_.grid,target.concentration);
+
     meta<<"target_mass_difference="<<desired-initial_mass_
         <<"\nmass_compatibility_is_not_sufficient_for_reachability=1\n";
+        
     if(!cycles.empty()) {
         std::vector<double> latencies; 
-        double sum=0,max=0; 
+        double sum=0;
+        double max=0; 
         int misses=0;
         for(const auto& c:cycles) 
         { 
             latencies.push_back(c.cycle_ms); 
-            sum+=c.cycle_ms; max=std::max(max,c.cycle_ms); 
+            sum+=c.cycle_ms; 
+            max=std::max(max,c.cycle_ms); 
             misses+=c.deadline_miss; 
         }
-        std::sort(latencies.begin(),latencies.end()); auto n=latencies.size();
+        std::sort(latencies.begin(),latencies.end()); 
+        auto n=latencies.size();
         meta<<"cycle_mean_ms="<<sum/n
-        <<"\ncycle_median_ms="<<(latencies[(n-1)/2]+latencies[n/2])/2
-        <<"\ncycle_p95_ms="<<latencies[std::size_t(std::ceil(0.95*n))-1]
-        <<"\ncycle_max_ms="<<max
-        <<"\ndeadline_misses="<<misses
-        <<"\ncycle_real_time_factor="<<time()*1000/sum<<"\n";
+            <<"\ncycle_median_ms="<<(latencies[(n-1)/2]+latencies[n/2])/2
+            <<"\ncycle_p95_ms="<<latencies[std::size_t(std::ceil(0.95*n))-1]
+            <<"\ncycle_max_ms="<<max
+            <<"\ndeadline_misses="<<misses
+            <<"\ncycle_real_time_factor="<<time()*1000/sum<<"\n";
     }
     log.flush(); 
     fields.flush(); 

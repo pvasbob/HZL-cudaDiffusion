@@ -9,18 +9,33 @@ struct Image {
     std::vector<double> pixels;
     void validate() const;
 };
+
 struct Filter {
     int radius=0; // zero bypasses filtering
     double sigma=1; // pixels
     bool reference=false; // select direct CPU convolution for comparisons
     void validate() const;
 };
-struct Snapshot { Grid grid; double timestamp; std::vector<double> concentration; };
-struct Forecast { double start_time, endpoint_time; std::vector<double> concentration; };
+
+struct Snapshot 
+{ 
+    Grid grid; 
+    double timestamp; 
+    std::vector<double> concentration; 
+};
+
+struct Forecast 
+{ 
+    double start_time;
+    double endpoint_time; 
+    std::vector<double> concentration; 
+};
+
 // Measurement encoding I = 0.1 + 0.8*c, no clipping or display colormap.
 Image render(const Grid&, std::span<const double> conc, double timestamp, std::size_t padding=0);
 Snapshot reconstruct(const Grid&, const Image&, Filter={}, Backend=Backend::cpu);
 Forecast forecast(const Snapshot&, const Physics&, std::span<const double> temp, double horizon, Backend=Backend::cpu);
+
 class Process {
     Grid grid_; 
     Physics physics_; 

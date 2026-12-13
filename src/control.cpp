@@ -96,7 +96,8 @@ std::vector<double> expand_tiles(const Grid& g,int nx,int ny,std::span<const dou
 
     return temp;
 }
-Target reachable_target(const Grid& g,const Physics& p,std::span<const double> initial,double endpoint,unsigned seed,Backend backend,double lower,double upper) 
+Target reachable_target(const Grid& g, const Physics& p, std::span<const double> initial, 
+                        double endpoint, unsigned seed, Backend backend, double lower, double upper) 
 {
     require(std::isfinite(endpoint) && endpoint>0,"target endpoint must be positive finite seconds");
     require(std::isfinite(lower) && std::isfinite(upper) && lower>=p.min_temp && upper<=p.max_temp && upper>lower,"invalid target temperature bounds");

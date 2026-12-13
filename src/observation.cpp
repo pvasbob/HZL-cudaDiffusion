@@ -64,9 +64,14 @@ Image render(const Grid& g,std::span<const double> conc,double timestamp,std::si
         require(std::isfinite(value),"measurement overflow"); image.pixels[std::size_t(y)*(g.width+padding)+x]=value;
     } return image;
 }
-Snapshot reconstruct(const Grid& g,const Image& image,Filter f,Backend backend) {
-    image.validate(); f.validate(); g.validate();
+Snapshot reconstruct(const Grid& g,const Image& image,Filter f,Backend backend) 
+{
+    image.validate(); 
+    f.validate(); 
+    g.validate();
+
     require(g.width==image.width && g.height==image.height,"image/domain mismatch");
+
     std::vector<double> out(g.size());
     if(backend==Backend::cuda) {
 #ifdef HZL_HAS_CUDA
@@ -74,11 +79,18 @@ Snapshot reconstruct(const Grid& g,const Image& image,Filter f,Backend backend) 
 #else
         throw std::runtime_error("CUDA backend not built");
 #endif
-    } else {
-        auto stride=image.stride_bytes/sizeof(double); auto w=gaussian_weights(f);
+    } else 
+    {
+        auto stride=image.stride_bytes/sizeof(double); 
+        auto w=gaussian_weights(f);
         // Filter after decoding, avoiding cancellation and preserving zero background.
         std::vector<double> decoded(g.size());
-        for(int y=0;y<g.height;++y) for(int x=0;x<g.width;++x) decoded[std::size_t(y)*g.width+x]=(image.pixels[y*stride+x]-0.1)/0.8;
+        for(int y=0;y<g.height;++y)   
+            for(int x=0;x<g.width;++x) 
+            {
+                decoded[std::size_t(y)*g.width+x]=(image.pixels[y*stride+x]-0.1)/0.8;
+            }
+            
         if(f.radius==0) out=std::move(decoded);
 #ifdef HZL_OPENCV_IMAGE
         else if(!f.reference) {
@@ -87,16 +99,26 @@ Snapshot reconstruct(const Grid& g,const Image& image,Filter f,Backend backend) 
             for(int y=0;y<g.height;++y) std::copy_n(filtered.ptr<double>(y),g.width,out.data()+std::size_t(y)*g.width);
         }
 #endif
-        else for(int y=0;y<g.height;++y) for(int x=0;x<g.width;++x) {
-            double sum=0;
-            for(int j=-f.radius;j<=f.radius;++j) for(int i=-f.radius;i<=f.radius;++i) {
-                int xx=std::clamp(x+i,0,g.width-1), yy=std::clamp(y+j,0,g.height-1);
-                sum+=w[i+f.radius]*w[j+f.radius]*decoded[std::size_t(yy)*g.width+xx];
-            } out[std::size_t(y)*g.width+x]=sum;
+        else
+        { 
+            for(int y=0;y<g.height;++y) 
+                for(int x=0;x<g.width;++x) 
+                {
+                    double sum=0;
+                    for(int j=-f.radius;j<=f.radius;++j) for(int i=-f.radius;i<=f.radius;++i) 
+                    {
+                        int xx=std::clamp(x+i,0,g.width-1), yy=std::clamp(y+j,0,g.height-1);
+                        sum+=w[i+f.radius]*w[j+f.radius]*decoded[std::size_t(yy)*g.width+xx];
+                    } 
+
+                    out[std::size_t(y)*g.width+x]=sum;
+                }
         }
     }
-    validate_concentration(g,out); return {g,image.timestamp,std::move(out)};
+    validate_concentration(g,out); 
+    return {g,image.timestamp,std::move(out)};
 }
+
 Forecast forecast(const Snapshot& s,const Physics& p,std::span<const double> temp,double horizon,Backend backend) {
     require(std::isfinite(s.timestamp) && s.timestamp>=0,"invalid snapshot timestamp");
     require(std::isfinite(horizon) && horizon>=0 && std::isfinite(s.timestamp+horizon),"invalid forecast horizon");
