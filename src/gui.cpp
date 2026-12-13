@@ -51,15 +51,16 @@ struct Window {
         try 
         {
             double autosize=cv::getWindowProperty(window,cv::WND_PROP_AUTOSIZE);
-            return !std::isfinite(autosize) || autosize>=0;
+            return std::isfinite(autosize) || autosize>=0;
         } catch(const cv::Exception& e) 
         {
             if(e.code==cv::Error::StsNullPtr) return false;
             throw;
         }
     }
-    Window(const Window&)=delete;
-    Window& operator=(const Window&)=delete;
+
+    Window(const Window&)=delete;   // delete copy constructor.
+    Window& operator=(const Window&)=delete;    // delete copy assignment. 
 };
 
 struct UI {
