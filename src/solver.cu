@@ -5,26 +5,33 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
-namespace hzl {
+namespace hzl 
+{
 using namespace cuda_detail;
+
 bool cuda_available() 
 { 
     int n=0; 
     return cudaGetDeviceCount(&n)==cudaSuccess && n>0; 
 }
+
 std::string cuda_device_info() 
 {
-    int count=0; auto status=cudaGetDeviceCount(&count);
+    int count=0; 
+    cudaError_t status=cudaGetDeviceCount(&count);
     if(status!=cudaSuccess) return std::string("unavailable: ")+cudaGetErrorString(status);
     if(count==0) return "unavailable: no CUDA devices";
+
     int device=0;
     int driver=0;
     int runtime=0; 
+
     check(cudaGetDevice(&device));
     cudaDeviceProp properties{}; 
     check(cudaGetDeviceProperties(&properties,device));
     check(cudaDriverGetVersion(&driver)); 
     check(cudaRuntimeGetVersion(&runtime));
+
     std::ostringstream info; 
     info<<properties.name<<"; compute="<<properties.major<<'.'<<properties.minor
         <<"; memory_bytes="<<properties.totalGlobalMem
@@ -34,33 +41,53 @@ std::string cuda_device_info()
     return info.str();
 }
 
-std::vector<double> advance_cuda(const Grid& g,const Physics& p,std::span<const double> conc,std::span<const double> temp,double seconds,double* device_ms,double max_dt) 
+std::vector<double> advance_cuda(const Grid& g, const Physics& p, std::span<const double> conc, std::span<const double> temp, 
+                                    double seconds,double* device_ms,double max_dt) 
 {
     validate_concentration(g,conc); 
-    auto r=plan(g,p,temp,seconds,max_dt);
+    Plan r = plan(g, p, temp,seconds, max_dt);
     if(!cuda_available()) throw std::runtime_error("CUDA device unavailable; no CPU fallback performed");
-    Buffer a(g.size()),b(g.size()),d(g.size()); 
+
+    Buffer a(g.size());
+    Buffer b(g.size());
+    Buffer d(g.size()); 
+
     Stream stream; 
-    Event start,stop;
+    Event start;
+    Event stop;
+
     auto bytes=g.size()*sizeof(double);
 
-    check(cudaMemcpyAsync(a.p,conc.data(),bytes,cudaMemcpyHostToDevice,stream.s));
-    check(cudaMemcpyAsync(d.p,r.diffusivity.data(),bytes,cudaMemcpyHostToDevice,stream.s));
-    check(cudaEventRecord(start.e,stream.s));
+    check(cudaMemcpyAsync(a. p, conc.data(), bytes, cudaMemcpyHostToDevice, stream.s));
+    check(cudaMemcpyAsync(d. p, r.diffusivity.data(), bytes, cudaMemcpyHostToDevice, stream.s));
+    check(cudaEventRecord(start.e, stream.s));
 
-    dim3 block(32,8),grid((g.width+31)/32,(g.height+7)/8);
+    dim3 block(32,8);
+    dim3 grid((g.width+31)/32,(g.height+7)/8);
 
-    for(std::size_t s=0;s<r.steps;++s) 
+    for(std::size_t s=0; s<r.steps; ++s) 
     {
-        diffusion_global<<<grid,block,0,stream.s>>>(a.p,b.p,d.p,g.width,g.height,1/(g.dx()*g.dx()),1/(g.dy()*g.dy()),r.dt);
+        diffusion_global<<<grid, block, 0, stream.s>>>(a.p, b.p, d.p, g.width, g.height, 
+                                        1/(g.dx()*g.dx()), 1/(g.dy()*g.dy()), r.dt);
+
         check(cudaGetLastError()); 
         std::swap(a.p,b.p);
     }
-    check(cudaEventRecord(stop.e,stream.s));
+
+    check(cudaEventRecord(stop.e, stream.s));
+
     std::vector<double> out(g.size());
-    check(cudaMemcpyAsync(out.data(),a.p,bytes,cudaMemcpyDeviceToHost,stream.s));
+    
+    check(cudaMemcpyAsync(out.data(), a.p, bytes, cudaMemcpyDeviceToHost, stream.s));
     check(cudaStreamSynchronize(stream.s));
-    float ms=0; check(cudaEventElapsedTime(&ms,start.e,stop.e)); if(device_ms) *device_ms=ms;
-    validate_concentration(g,out); return out;
+
+    float ms=0; 
+    check(cudaEventElapsedTime(&ms, start.e, stop.e)); 
+
+    if(device_ms) *device_ms=ms;
+
+    validate_concentration(g,out); 
+    
+    return out;
 }
 }
