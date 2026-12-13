@@ -5,11 +5,15 @@ namespace hzl {
 // A resident snapshot/target with reusable scratch and CUB storage.
 // The optional optimized path supports reuse across control decisions.
 // Not thread safe: each concurrently evaluated candidate needs its own workspace.
+
 enum class CudaKernel { global, tiled };
-struct CudaForecastStats {
+
+struct CudaForecastStats 
+{
     std::size_t evaluations{}, device_allocations{}, snapshot_upload_bytes{}, target_upload_bytes{},
                 control_upload_bytes{}, forecast_download_bytes{}, retained_forecasts{}, graph_rebuilds{};
 };
+
 class CudaForecaster {
     struct Impl; 
     std::unique_ptr<Impl> impl_;
