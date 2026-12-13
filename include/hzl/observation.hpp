@@ -22,7 +22,9 @@ Image render(const Grid&, std::span<const double> conc, double timestamp, std::s
 Snapshot reconstruct(const Grid&, const Image&, Filter={}, Backend=Backend::cpu);
 Forecast forecast(const Snapshot&, const Physics&, std::span<const double> temp, double horizon, Backend=Backend::cpu);
 class Process {
-    Grid grid_; Physics physics_; Backend backend_;
+    Grid grid_; 
+    Physics physics_; 
+    Backend backend_;
     std::vector<double> conc_, temp_;
     double timestamp_=0;
 public:

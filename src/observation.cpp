@@ -114,5 +114,5 @@ void Process::advance(double seconds) {
     conc_.swap(next); 
     timestamp_+=seconds;
 }
-Image Process::observe(std::size_t padding) const { return render(grid_,conc_,timestamp_,padding); }
+Image Process::observe(std::size_t padding) const { return render(grid_, conc_, timestamp_, padding); }
 }

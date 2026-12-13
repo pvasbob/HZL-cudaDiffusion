@@ -18,7 +18,8 @@ void Grid::validate() const
 
 std::size_t Grid::size() const 
 { 
-    validate(); return std::size_t(width)*height; 
+    validate(); 
+    return std::size_t(width)*height; 
 }
 
 void Physics::validate() const 
@@ -32,7 +33,8 @@ double Physics::diffusivity(double t) const
     validate(); 
     require(std::isfinite(t) && t >= min_temp && t <= max_temp, "temperature outside Kelvin bounds");
     double d = d0*std::exp(-ea/(8.617333262145e-5*t));
-    require(std::isfinite(d) && d > 0, "diffusivity underflow or overflow"); return d;
+    require(std::isfinite(d) && d > 0, "diffusivity underflow or overflow"); 
+    return d;
 }
 void validate_concentration(const Grid& g, std::span<const double> c) 
 {
@@ -108,9 +110,9 @@ std::vector<double> advance_cpu(const Grid& g,const Physics& p,std::span<const d
     validate_concentration(g,a); return a;
 }
 
-double mass(const Grid& g,std::span<const double> c) 
+double mass(const Grid& g, std::span<const double> c) 
 {
-    validate_concentration(g,c); 
+    validate_concentration(g, c); 
     double value=std::accumulate(c.begin(),c.end(),0.0)*g.dx()*g.dy();
     require(std::isfinite(value),"mass overflow"); 
 

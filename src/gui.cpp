@@ -14,9 +14,11 @@
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+
 namespace {
 constexpr int panel_w=340, panel_h=205, top=110;
 constexpr const char* window="HZL diffusion / synthetic observation and endpoint control";
+
 std::string format(double v,int digits=3) 
 { 
     std::ostringstream s; 
@@ -24,7 +26,7 @@ std::string format(double v,int digits=3)
     return s.str(); 
 }
 
-void text(cv::Mat& canvas,const std::string& s,int x,int y,double scale=0.46,cv::Scalar color={210,218,228}) 
+void text(cv::Mat& canvas, const std::string& s, int x, int y, double scale=0.46, cv::Scalar color={210,218,228}) 
 {
     cv::putText(canvas,s,{x,y},cv::FONT_HERSHEY_SIMPLEX,scale,color,1,cv::LINE_AA);
 }
@@ -86,7 +88,9 @@ struct UI {
         auto start=std::chrono::steady_clock::now(); 
         auto& e=*experiment; 
         const auto& g=settings.grid;
+
         cv::Mat canvas(900,1020,CV_8UC3,cv::Scalar(19,22,28));
+
         text(canvas,"HZL / DIFFUSION PREDICTION & TEMPERATURE CONTROL",16,27,0.65,{115,220,250});
 
         text(canvas,"t="+format(e.time())+"s  endpoint="+format(e.target.endpoint)+"s  interval="+format(settings.interval)
@@ -98,28 +102,36 @@ struct UI {
 
         text(canvas,"Space play/pause | N step | A auto/manual | F preview | R reset | G new target | S save | Q quit",16,96);
 
-        std::vector<double> encoded(g.size()),err(g.size()),recerr(g.size()); 
-        auto truth=e.truth();
+        std::vector<double> encoded(g.size());      // Panel 1
+        std::vector<double> err(g.size());          // Panel 7, abs(underlying - target)
+        std::vector<double> recerr(g.size());       // Panel 8, abs(underlying - reconstruction)
+
+        auto truth = e.truth();
         auto stride=e.image.stride_bytes/sizeof(double);
 
         for(int y=0;y<g.height;++y) 
             for(int x=0;x<g.width;++x) 
             {
-                auto i=std::size_t(y)*g.width+x; encoded[i]=(e.image.pixels[y*stride+x]-0.1)/0.8;
+                auto i=std::size_t(y)*g.width+x; 
+                encoded[i]=(e.image.pixels[y*stride+x]-0.1)/0.8;
                 err[i]=std::abs(truth[i]-e.target.concentration[i]); 
-                recerr[i]=std::abs(truth[i]-e.snapshot.concentration[i]);
+                recerr[i]=std::abs(truth[i]-e.snapshot.concentration[i]);   // Panel 3 - Panel 2
             }
 
-        auto panel=[&](int index,const std::string& title,std::span<const double> values,double lo,double hi) 
+        auto panel=[&](int index, const std::string& title, std::span<const double> values, double lo, double hi) 
         {
             int px=index%3*panel_w;
             int py=top+index/3*panel_h;
             text(canvas,title,px+10,py+18,0.46,{130,220,250});
 
             cv::Mat data(g.height,g.width,CV_64F,const_cast<double*>(values.data()));
-            cv::Mat gray,color,resized;
-            data.convertTo(gray,CV_8U,255/(hi-lo),-lo*255/(hi-lo)); 
-            cv::applyColorMap(gray,color,cv::COLORMAP_VIRIDIS);
+            
+            cv::Mat gray;
+            cv::Mat color;
+            cv::Mat resized;
+
+            data.convertTo(gray, CV_8U, 255/(hi-lo), -lo*255/(hi-lo)); 
+            cv::applyColorMap(gray, color, cv::COLORMAP_VIRIDIS);
             cv::resize(color,resized,{panel_w-20,panel_h-54},0,0,cv::INTER_NEAREST);
             resized.copyTo(canvas(cv::Rect(px+10,py+27,resized.cols,resized.rows)));
             text(canvas,"scale ["+format(lo)+", "+format(hi)+"]",px+10,py+panel_h-7,0.4);
@@ -163,7 +175,7 @@ struct UI {
         text(canvas,status,16,y+115,0.43,{160,220,180});
         text(canvas,"Rendering (previous frame): "+format(render_ms)+"ms | display scales fixed; values may exceed scales | stepped simulation",16,y+138,0.4);
         render_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count(); 
-        
+
         return canvas;
     }
 
@@ -189,15 +201,21 @@ struct UI {
         if(key==' ') playing=!playing;
         else if(key=='n') step();
         else if(key=='a') automatic=!automatic;
-        else if(key=='f') { experiment->preview(); status="Manual forecast computed with current temperature held fixed."; }
+        else if(key=='f') 
+        { 
+            experiment->preview(); 
+            status="Manual forecast computed with current temperature held fixed."; 
+        }
         else if(key=='r') rebuild();
         else if(key=='g') { ++settings.seed; rebuild(); }
         else if(key=='e') { settings.endpoint+=5; rebuild(); }
         else if(key>='1' && key<='6') { settings.preset=static_cast<hzl::Pattern>(key-'1'); rebuild(); }
-        else if(key=='t') {
+        else if(key=='t') 
+        {
             const std::vector<std::string> presets{"uniform","gradient","hotspot","spots"};
             auto i=std::find(presets.begin(),presets.end(),settings.temperature)-presets.begin();
-            settings.temperature=presets[(i+1)%presets.size()]; rebuild();
+            settings.temperature=presets[(i+1)%presets.size()]; 
+            rebuild();
         }
         else if(key=='b') { settings.filter.radius=settings.filter.radius==0?2:0; rebuild(); }
         else if(key=='[') brush=std::max(settings.control.lower,brush-25);
@@ -210,7 +228,7 @@ struct UI {
         }
     }
 
-    static void mouse(int event,int x,int y,int flags,void* data) 
+    static void mouse(int event, int x, int y, int flags, void* data) 
     {
         if(event!=cv::EVENT_LBUTTONDOWN && !(event==cv::EVENT_MOUSEMOVE && (flags&cv::EVENT_FLAG_LBUTTON))) 
             return;

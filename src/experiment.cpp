@@ -175,7 +175,7 @@ void Experiment::reset() {
         }
     // Construct a replacement completely before committing: failed reset leaves
     // the current process, target, snapshots and timeline available for inspection.
-    auto new_target=reachable_target(grid, settings_.physics, initial_, settings_.endpoint, settings_.seed, settings_.backend, settings_.control.lower, settings_.control.upper);
+    auto new_target=reachable_target(grid, settings_.physics, initial_, settings_.endpoint, settings_.seed, settings_.backend, settings_.control.lower,settings_.control.upper);
     auto new_process=std::make_unique<Process>(grid,settings_.physics,initial_,new_temp,settings_.backend);
     auto new_baseline=std::make_unique<Process>(grid,settings_.physics,initial_,std::vector<double>(grid.size(),settings_.initial_temp),settings_.backend);
     auto new_image=new_process->observe(7);
