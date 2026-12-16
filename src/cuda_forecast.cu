@@ -16,9 +16,9 @@ __global__ void tiled_step(const double* a, double* b, const double* d, int w, i
     __shared__ double c[10][34];
     __shared__ double diffusion[10][34];
 
-    int lane=threadIdx.y*32+threadIdx.x;
+    int lane = threadIdx.y*32 + threadIdx.x;
 
-    for(int i=lane; i<340; i+=256) {
+    for(int i = lane; i<340; i+=256) {
 
         int x = int(blockIdx.x*32) + i%34-1;
         int y = int(blockIdx.y*8) + i/34-1;
@@ -33,9 +33,12 @@ __global__ void tiled_step(const double* a, double* b, const double* d, int w, i
 
     int x = blockIdx.x*32 + threadIdx.x;
     int y = blockIdx.y*8 + threadIdx.y;
+    
     if(x>=w || y>=h) return;
+
     int tx = threadIdx.x + 1;
     int ty = threadIdx.y + 1; 
+
     double v=c[ty][tx];
     double dd=diffusion[ty][tx];
     double f=0;
@@ -49,6 +52,7 @@ __global__ void tiled_step(const double* a, double* b, const double* d, int w, i
 __global__ void squared_errors(const double* c, const double* target, double* error, int n) 
 {
     int i = blockIdx.x*blockDim.x+threadIdx.x; 
+
     if(i<n) 
     { 
         double d = c[i]-target[i]; 
@@ -73,8 +77,11 @@ using ErrorIterator = cub::TransformInputIterator<double, SquaredDifference, cub
 __global__ void prepare_diffusivity(const double* temp, double* d, int width, int height, int nx, int ny, double d0, double ea) 
 {
     int i= blockIdx.x*blockDim.x + threadIdx.x;
+
     if(i>=width*height) return;
+
     int control = nx ? ((i/width)*ny/height)*nx+(i%width)*nx/width : i;
+
     d[i] = d0*exp(-ea/(8.617333262145e-5*temp[control]));
 }
 
@@ -92,6 +99,7 @@ struct Graph {
     { 
         if(executable) cudaGraphExecDestroy(executable); 
         if(graph) cudaGraphDestroy(graph); 
+        
         executable=nullptr; 
         graph=nullptr; 
     }

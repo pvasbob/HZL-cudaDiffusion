@@ -40,16 +40,18 @@ double Physics::diffusivity(double t) const
 
     return d;
 }
+
 void validate_concentration(const Grid& g, std::span<const double> c) 
 {
-    require(c.size()==g.size(), "concentration dimensions mismatch");
+    require(c.size() == g.size(), "concentration dimensions mismatch");
+
     for(double v:c) 
         require(std::isfinite(v) && v>=0, "concentration must be finite and nonnegative");
 }
 
 Plan plan(const Grid& g, const Physics& p, std::span<const double> temp, double seconds, double max_dt) 
 {
-    require(temp.size()==g.size(), "temperature dimensions mismatch"); 
+    require(temp.size() == g.size(), "temperature dimensions mismatch"); 
     p.validate();
     require(std::isfinite(seconds) && seconds>=0, "duration must be finite nonnegative seconds");
 
@@ -59,10 +61,12 @@ Plan plan(const Grid& g, const Physics& p, std::span<const double> temp, double 
     for(double t:temp) 
         r.diffusivity.push_back(p.diffusivity(t));
     
-    double d=*std::max_element(r.diffusivity.begin(),r.diffusivity.end());
-    auto integration = schedule(g, d, seconds, max_dt);
-    r.steps=integration.steps; 
-    r.dt=integration.dt; 
+    double d = *std::max_element(r.diffusivity.begin(),r.diffusivity.end());
+    
+    Schedule integration = schedule(g, d, seconds, max_dt);
+
+    r.steps = integration.steps; 
+    r.dt = integration.dt; 
 
     return r;
 }
@@ -74,20 +78,20 @@ Schedule schedule(const Grid& g, double d, double seconds, double max_dt)
     require(std::isfinite(seconds) && seconds>=0,"duration must be finite nonnegative seconds");
 
     // All face conductances are <= Dmax; safety factor 0.9.
-    double limit=0.9/(2*d*(1/(g.dx()*g.dx())+1/(g.dy()*g.dy())));
+    double limit = 0.9/(2*d*(1/(g.dx()*g.dx())+1/(g.dy()*g.dy())));
 
     require(std::isfinite(limit) && limit>0, "invalid stability bound");
     require(max_dt>0 && !std::isnan(max_dt), "maximum time step must be positive");
 
     limit=std::min(limit,max_dt);
-    double n=std::ceil(seconds/limit);
+    double n = std::ceil(seconds/limit);
     
     require(std::isfinite(n) && n<=10000000, "integration exceeds 10 million step budget");
 
-    auto steps=static_cast<std::size_t>(n); 
+    auto steps = static_cast<std::size_t>(n); 
 
-    //
-    return {steps,steps ? seconds/steps : 0};
+    // return {step count, duration of each step}
+    return {steps, steps ? seconds/steps : 0};
 }
 
 std::vector<double> gaussian(const Grid& g) 

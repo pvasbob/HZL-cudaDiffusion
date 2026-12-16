@@ -57,6 +57,7 @@ struct PinnedBuffer {
 };
 
 struct Stream {
+    
     cudaStream_t s{};
 
     Stream() 

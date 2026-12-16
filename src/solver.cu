@@ -42,10 +42,11 @@ std::string cuda_device_info()
 }
 
 std::vector<double> advance_cuda(const Grid& g, const Physics& p, std::span<const double> conc, std::span<const double> temp, 
-                                    double seconds,double* device_ms,double max_dt) 
+                                    double seconds, double* device_ms, double max_dt) 
 {
-    validate_concentration(g,conc); 
-    Plan r = plan(g, p, temp,seconds, max_dt);
+    validate_concentration(g, conc); 
+    Plan r = plan(g, p, temp, seconds, max_dt);
+
     if(!cuda_available()) throw std::runtime_error("CUDA device unavailable; no CPU fallback performed");
 
     Buffer a(g.size());
@@ -56,10 +57,10 @@ std::vector<double> advance_cuda(const Grid& g, const Physics& p, std::span<cons
     Event start;
     Event stop;
 
-    auto bytes=g.size()*sizeof(double);
+    size_t bytes = g.size()*sizeof(double);  // byte count for copying one full field.
 
-    check(cudaMemcpyAsync(a. p, conc.data(), bytes, cudaMemcpyHostToDevice, stream.s));
-    check(cudaMemcpyAsync(d. p, r.diffusivity.data(), bytes, cudaMemcpyHostToDevice, stream.s));
+    check(cudaMemcpyAsync(a.p, conc.data(), bytes, cudaMemcpyHostToDevice, stream.s));
+    check(cudaMemcpyAsync(d.p, r.diffusivity.data(), bytes, cudaMemcpyHostToDevice, stream.s));
     check(cudaEventRecord(start.e, stream.s));
 
     dim3 block(32,8);
@@ -70,8 +71,8 @@ std::vector<double> advance_cuda(const Grid& g, const Physics& p, std::span<cons
         diffusion_global<<<grid, block, 0, stream.s>>>(a.p, b.p, d.p, g.width, g.height, 
                                         1/(g.dx()*g.dx()), 1/(g.dy()*g.dy()), r.dt);
 
-        check(cudaGetLastError()); 
-        std::swap(a.p,b.p);
+        check(cudaGetLastError());  // this does not wait for the kernel to finish. it checks for launch errors.
+        std::swap(a.p, b.p);
     }
 
     check(cudaEventRecord(stop.e, stream.s));
@@ -81,12 +82,12 @@ std::vector<double> advance_cuda(const Grid& g, const Physics& p, std::span<cons
     check(cudaMemcpyAsync(out.data(), a.p, bytes, cudaMemcpyDeviceToHost, stream.s));
     check(cudaStreamSynchronize(stream.s));
 
-    float ms=0; 
+    float ms = 0; 
     check(cudaEventElapsedTime(&ms, start.e, stop.e)); 
 
-    if(device_ms) *device_ms=ms;
+    if(device_ms) *device_ms = ms;
 
-    validate_concentration(g,out); 
+    validate_concentration(g, out); 
     
     return out;
 }
